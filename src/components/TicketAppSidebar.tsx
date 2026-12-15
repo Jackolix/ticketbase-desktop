@@ -1,5 +1,3 @@
-"use client"
-
 import * as React from "react"
 import {
   Home,
@@ -7,11 +5,6 @@ import {
   Plus,
   Calendar,
   BarChart3,
-  Settings,
-  Sun,
-  Moon,
-  Loader2,
-  LogOut,
   Book,
 } from "lucide-react"
 
@@ -25,73 +18,38 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarGroup,
-  SidebarGroupLabel,
   SidebarGroupContent,
 } from "@/components/ui/sidebar"
-import { Separator } from "@/components/ui/separator"
 import { useAuth } from "@/contexts/AuthContext"
-import { useAvailability } from "@/hooks/useAvailability"
-import { useTheme } from "@/contexts/ThemeContext"
 
 interface TicketAppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   currentView: string;
   onViewChange: (view: string) => void;
 }
 
+const NAVIGATION = [
+  { title: "Dashboard", url: "dashboard", icon: Home },
+  { title: "Tickets", url: "tickets", icon: Ticket },
+  { title: "Heute", url: "today", icon: Calendar },
+  { title: "Wiki", url: "wiki", icon: Book },
+  { title: "Berichte", url: "reports", icon: BarChart3 },
+] as const;
+
+/**
+ * Navigation, and nothing else.
+ *
+ * The sidebar used to carry a second "Settings & Actions" group — settings,
+ * the theme switch and availability — plus a separate logout row, which made
+ * it wide and tall for three things touched once a day. Those now live in the
+ * user menu at the bottom, and availability shows as a dot on the avatar so
+ * it is still visible at a glance.
+ *
+ * The selected item is marked with the brand accent: a bar on the left edge
+ * and the icon in the brand ink. The old pulsing icon is gone — motion on a
+ * thing that never changes while you look at it only draws the eye away.
+ */
 export function TicketAppSidebar({ currentView, onViewChange, ...props }: TicketAppSidebarProps) {
-  const { user, logout } = useAuth();
-  const { isAvailable, isBusy, toggle: toggleAvailability } = useAvailability();
-  const { theme, toggleTheme } = useTheme();
-
-  const navigationItems = [
-    {
-      title: "Dashboard",
-      url: "dashboard",
-      icon: Home,
-      isActive: currentView === "dashboard",
-    },
-    {
-      title: "Tickets",
-      url: "tickets",
-      icon: Ticket,
-      isActive: currentView === "tickets",
-    },
-    {
-      title: "New Ticket",
-      url: "new-ticket",
-      icon: Plus,
-      isActive: currentView === "new-ticket",
-      variant: "default" as const,
-    },
-    {
-      title: "Today",
-      url: "today",
-      icon: Calendar,
-      isActive: currentView === "today",
-    },
-    {
-      title: "Wiki",
-      url: "wiki",
-      icon: Book,
-      isActive: currentView === "wiki",
-    },
-    {
-      title: "Reports",
-      url: "reports",
-      icon: BarChart3,
-      isActive: currentView === "reports",
-    },
-  ];
-
-  const userData = user ? {
-    name: user.name,
-    email: user.email,
-    avatar: user.profile_photo_url || "",
-  } : {
-    name: "User",
-    email: "user@example.com",
-    avatar: "",
-  };
+  const { user } = useAuth();
 
   const handleNavClick = (url: string, e: React.MouseEvent) => {
     e.preventDefault();
@@ -100,168 +58,76 @@ export function TicketAppSidebar({ currentView, onViewChange, ...props }: Ticket
 
   return (
     <Sidebar collapsible="icon" {...props}>
-      <SidebarHeader className="p-4">
-        <div className="flex items-center gap-3 group-data-[collapsible=icon]:justify-center">
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 overflow-hidden">
-            <img 
-              src="/logo.png" 
-              alt="Ticket System Logo" 
-              className="w-8 h-8 object-contain"
-              onError={(e) => {
-                // Fallback to gradient background if logo fails to load
-                const target = e.target as HTMLImageElement;
-                target.style.display = 'none';
-                const parent = target.parentElement;
-                if (parent) {
-                  parent.className += ' bg-gradient-to-br from-blue-500 to-purple-600';
-                  const fallbackIcon = document.createElement('div');
-                  fallbackIcon.innerHTML = '<svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-                  parent.appendChild(fallbackIcon);
-                }
-              }}
-            />
-          </div>
-          <div className="truncate group-data-[collapsible=icon]:hidden">
-            <h2 className="text-lg font-semibold">Ticketbase</h2>
-            <p className="text-xs text-muted-foreground">{user?.role?.name ? user.role.name.charAt(0).toUpperCase() + user.role.name.slice(1) : 'User'}</p>
+      <SidebarHeader className="px-3 pb-2 pt-3 group-data-[collapsible=icon]:px-2">
+        <div className="flex items-center gap-2.5 group-data-[collapsible=icon]:justify-center">
+          <img src="/logo.png" alt="" className="h-7 w-7 shrink-0 object-contain" />
+          <div className="min-w-0 leading-tight group-data-[collapsible=icon]:hidden">
+            <p className="truncate text-sm font-semibold text-foreground">Ticketbase</p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {user?.role?.name
+                ? user.role.name.charAt(0).toUpperCase() + user.role.name.slice(1)
+                : 'User'}
+            </p>
           </div>
         </div>
       </SidebarHeader>
-      
-      <SidebarContent className="px-2">
-        {/* Main Navigation */}
-        <SidebarGroup>
-          <SidebarGroupLabel className="px-2 text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">
-            Navigation
-          </SidebarGroupLabel>
+
+      <SidebarContent className="px-1.5">
+        <SidebarGroup className="px-1">
           <SidebarGroupContent>
-            <SidebarMenu className="space-y-0.5 group-data-[collapsible=icon]:items-center">
-              {navigationItems.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton
-                    asChild
-                    isActive={item.isActive}
-                    tooltip={item.title}
-                    className="h-10 px-3"
-                  >
-                    <a href="#" onClick={(e) => handleNavClick(item.url, e)} className="flex items-center gap-3 w-full group-data-[collapsible=icon]:w-auto group-data-[collapsible=icon]:justify-center">
-                      <item.icon className={`h-4 w-4 shrink-0 ${item.isActive ? 'animate-pulse' : ''}`} />
-                      <span className="font-medium group-data-[collapsible=icon]:sr-only">{item.title}</span>
-                    </a>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
+            {/* The one action, set apart from the places. */}
+            <SidebarMenu className="mb-3 group-data-[collapsible=icon]:items-center">
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  isActive={currentView === "new-ticket"}
+                  tooltip="Neues Ticket"
+                  className="h-9 border border-sidebar-border px-2.5 data-[active=true]:border-brand-ink/60"
+                >
+                  <a href="#" onClick={(e) => handleNavClick("new-ticket", e)}>
+                    <Plus className="h-4 w-4" />
+                    <span className="font-medium">Neues Ticket</span>
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
 
-        <Separator className="my-2" />
-
-        {/* Settings & Actions */}
-        <SidebarGroup>
-          <SidebarGroupLabel className="px-2 text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">
-            Settings & Actions
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu className="space-y-0.5 group-data-[collapsible=icon]:items-center">
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  asChild
-                  isActive={currentView === "settings"}
-                  tooltip="Settings"
-                  className="h-10 px-3"
-                >
-                  <a href="#" onClick={(e) => handleNavClick("settings", e)} className="flex items-center gap-3 w-full group-data-[collapsible=icon]:w-auto group-data-[collapsible=icon]:justify-center">
-                    <Settings className="h-4 w-4 shrink-0" />
-                    <span className="font-medium group-data-[collapsible=icon]:sr-only">Settings</span>
-                  </a>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  asChild
-                  tooltip={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-                  className="h-10 px-3"
-                >
-                  <a
-                    href="#"
-                    onClick={(e) => { e.preventDefault(); toggleTheme(); }}
-                    className="flex items-center gap-3 w-full group-data-[collapsible=icon]:w-auto group-data-[collapsible=icon]:justify-center"
-                  >
-                    {theme === 'dark' ? (
-                      <Sun className="h-4 w-4 shrink-0" />
-                    ) : (
-                      <Moon className="h-4 w-4 shrink-0" />
-                    )}
-                    <span className="font-medium group-data-[collapsible=icon]:sr-only">
-                      {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
-                    </span>
-                  </a>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              
-
-              {/* Availability for today. This was a dead <a href="#"> that did
-                  nothing; it now drives changeUserStatus, which decides whether
-                  tickets get assigned to you. */}
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  tooltip={isAvailable ? 'Als nicht verfügbar markieren' : 'Als verfügbar markieren'}
-                  className="h-10 px-3"
-                  onClick={() => void toggleAvailability()}
-                  disabled={isAvailable === null || isBusy}
-                >
-                  <span className="flex w-full items-center gap-3 group-data-[collapsible=icon]:w-auto group-data-[collapsible=icon]:justify-center">
-                    {isBusy ? (
-                      <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                    ) : (
+            <SidebarMenu className="gap-0.5 group-data-[collapsible=icon]:items-center">
+              {NAVIGATION.map((item) => {
+                const isActive = currentView === item.url;
+                return (
+                  <SidebarMenuItem key={item.url} className="relative">
+                    {isActive && (
                       <span
                         aria-hidden
-                        className={[
-                          'h-2.5 w-2.5 shrink-0 rounded-full',
-                          isAvailable ? 'bg-tone-success' : 'bg-muted-foreground/40',
-                        ].join(' ')}
+                        className="absolute -left-2.5 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-brand group-data-[collapsible=icon]:-left-1.5"
                       />
                     )}
-                    <span className="font-medium group-data-[collapsible=icon]:sr-only">
-                      {isAvailable === null
-                        ? 'Status…'
-                        : isAvailable
-                          ? 'Verfügbar'
-                          : 'Nicht verfügbar'}
-                    </span>
-                  </span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isActive}
+                      tooltip={item.title}
+                      className="h-9 px-2.5"
+                    >
+                      <a href="#" onClick={(e) => handleNavClick(item.url, e)}>
+                        <item.icon className={`h-4 w-4 ${isActive ? 'text-brand-ink' : ''}`} />
+                        <span className="font-medium">{item.title}</span>
+                      </a>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      
-      <SidebarFooter className="p-2">
-        <SidebarMenu className="group-data-[collapsible=icon]:items-center">
-          <SidebarMenuItem>
-            <NavUser user={userData} />
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton 
-              asChild 
-              tooltip="Logout"
-              className="h-10 px-3"
-            >
-              <button
-                onClick={logout}
-                className="flex items-center gap-3 w-full group-data-[collapsible=icon]:w-auto group-data-[collapsible=icon]:justify-center"
-              >
-                <LogOut className="h-4 w-4 shrink-0" />
-                <span className="font-medium group-data-[collapsible=icon]:sr-only">Logout</span>
-              </button>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+
+      <SidebarFooter className="p-1.5">
+        <NavUser
+          isSettingsActive={currentView === "settings"}
+          onOpenSettings={() => onViewChange("settings")}
+        />
       </SidebarFooter>
-      
     </Sidebar>
   )
 }

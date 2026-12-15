@@ -58,10 +58,26 @@ import { ScheduleTicketDialog, TicketRowMenu } from './TicketRowMenu';
 import { TicketHoverPreview } from './TicketPreviewCard';
 import { useTicketPreview } from '@/hooks/useTicketPreview';
 import { shouldVirtualize, virtualWindow } from '@/lib/virtualWindow';
+import {
+  STALE_DAYS,
+  daysSince,
+  formatDays,
+  isWaitingStatus,
+  loadStatusSince,
+  observeStatuses,
+  type SinceEntry,
+  type SinceRecord,
+} from '@/lib/statusSince';
 import type { Ticket } from '@/types/api';
 
 interface TicketBoardProps {
   onTicketSelect: (ticket: Ticket, preserveCurrentTab?: boolean) => void;
+  /**
+   * The ticket open beside the board, when the window is wide enough for
+   * both. Its row is marked, and moving through the rows with the arrow keys
+   * opens each one, the way a mail client's reading pane works.
+   */
+  selectedId?: number | null;
 }
 
 const TABS = [
@@ -96,7 +112,7 @@ const DENSITIES: Density[] = ['compact', 'comfortable', 'large'];
  * actions — starting the clock, taking the ticket, scheduling it — that
  * otherwise cost a round trip through the detail page.
  */
-export function TicketBoard({ onTicketSelect }: TicketBoardProps) {
+export function TicketBoard({ onTicketSelect, selectedId = null }: TicketBoardProps) {
   const {
     tickets,
     counts,
@@ -146,6 +162,12 @@ export function TicketBoard({ onTicketSelect }: TicketBoardProps) {
     if (activeTab === 'archive') return tickets.archive_tickets;
     return tickets.all_tickets;
   }, [activeTab, tickets]);
+
+  /** When each ticket entered its current status, as far as this app knows. */
+  const [since, setSince] = useState<SinceRecord>(loadStatusSince);
+  useEffect(() => {
+    setSince(observeStatuses(rows));
+  }, [rows]);
 
   const parsed = useMemo(() => parseSearch(filterState.searchTerm), [filterState.searchTerm]);
   const activeTerm = useMemo(() => activeTermAt(draft, caret), [draft, caret]);
@@ -579,7 +601,9 @@ export function TicketBoard({ onTicketSelect }: TicketBoardProps) {
   useHotkey('escape', () => resetSearch(), { enabled: hasQuery || draft.length > 0 });
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    // A container, so columns drop by the width the board actually has — it
+    // can be the whole page or a pane beside an open ticket.
+    <div className="@container flex min-h-0 flex-1 flex-col gap-3">
       {/* Search, sort and text size */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[280px] flex-1">
@@ -803,12 +827,15 @@ export function TicketBoard({ onTicketSelect }: TicketBoardProps) {
                 {/* The only column that gives: everything else is sized to its
                     content, so this one absorbs whatever is left. */}
                 <th className="w-full py-2 pr-3 text-left font-medium">Vorgang</th>
-                <th className="hidden w-px whitespace-nowrap py-2 pr-3 text-left font-medium md:table-cell">
+                <th className="hidden w-px whitespace-nowrap py-2 pr-3 text-left font-medium @2xl:table-cell">
                   Kunde
                 </th>
-                <th className="hidden w-px whitespace-nowrap py-2 pr-3 text-left font-medium lg:table-cell">
+                <th className="hidden w-px whitespace-nowrap py-2 pr-3 text-left font-medium @4xl:table-cell">
                   Erstellt
                 </th>
+                {/* How long a waiting ticket has been waiting; empty for the
+                    rest. Its own column so the numbers line up. */}
+                <th className="w-px whitespace-nowrap py-2 pr-3 text-right font-medium">Wartet</th>
                 <th className="w-px whitespace-nowrap py-2 pr-3 text-left font-medium">Status</th>
                 <th className="w-px py-2 pr-2" />
               </tr>
@@ -818,7 +845,7 @@ export function TicketBoard({ onTicketSelect }: TicketBoardProps) {
                   scrollbar reflects the whole list. */}
               {windowed.padTop > 0 && (
                 <tr aria-hidden style={{ height: windowed.padTop }}>
-                  <td colSpan={7} className="p-0" />
+                  <td colSpan={8} className="p-0" />
                 </tr>
               )}
 
@@ -832,6 +859,13 @@ export function TicketBoard({ onTicketSelect }: TicketBoardProps) {
                   <TicketRow
                     ref={index === 0 ? measureRow : undefined}
                     ticket={ticket}
+                    since={since[ticket.id]}
+                    selected={ticket.id === selectedId}
+                    onFocus={
+                      selectedId !== null && ticket.id !== selectedId
+                        ? () => onTicketSelect(ticket, true)
+                        : undefined
+                    }
                     tokens={tokens}
                     words={words}
                     companyWords={companyWords}
@@ -846,7 +880,7 @@ export function TicketBoard({ onTicketSelect }: TicketBoardProps) {
 
               {windowed.padBottom > 0 && (
                 <tr aria-hidden style={{ height: windowed.padBottom }}>
-                  <td colSpan={7} className="p-0" />
+                  <td colSpan={8} className="p-0" />
                 </tr>
               )}
             </tbody>
@@ -1123,6 +1157,10 @@ function formatCreated(value: string): string {
 
 interface TicketRowProps extends React.HTMLAttributes<HTMLTableRowElement> {
   ticket: Ticket;
+  /** When the ticket entered its current status; drives the waiting age. */
+  since?: SinceEntry;
+  /** Open in the pane beside the board. */
+  selected?: boolean;
   tokens: DensityTokens;
   onSelect: () => void;
   onOpenWindow: (event: React.MouseEvent) => void;
@@ -1154,6 +1192,8 @@ function siblingRow(row: HTMLElement, direction: 1 | -1): HTMLElement | null {
 const TicketRow = forwardRef<HTMLTableRowElement, TicketRowProps>(function TicketRow(
   {
     ticket,
+    since,
+    selected = false,
     tokens,
     onSelect,
     onOpenWindow,
@@ -1193,8 +1233,12 @@ const TicketRow = forwardRef<HTMLTableRowElement, TicketRowProps>(function Ticke
         }
       }}
       data-ticket-row="true"
+      aria-selected={selected || undefined}
       tabIndex={0}
-      className="group cursor-pointer border-b transition-colors last:border-0 hover:bg-accent/50 focus:bg-accent/50 focus:outline-none data-[state=open]:bg-accent/50"
+      className={[
+        'group cursor-pointer border-b transition-colors last:border-0 hover:bg-accent/50 focus:bg-accent/50 focus:outline-none data-[state=open]:bg-accent/50',
+        selected ? 'bg-brand-soft hover:bg-brand-soft focus:bg-brand-soft' : '',
+      ].join(' ')}
     >
       {/* Priority rail: severity readable without parsing text.
           The cell is stretched to the row so the rail is continuous — a fixed
@@ -1253,15 +1297,23 @@ const TicketRow = forwardRef<HTMLTableRowElement, TicketRowProps>(function Ticke
       </td>
 
       <td
-        className={`hidden truncate whitespace-nowrap pr-3 text-muted-foreground md:table-cell ${tokens.company} ${tokens.row} ${tokens.meta}`}
+        className={`hidden truncate whitespace-nowrap pr-3 text-muted-foreground @2xl:table-cell ${tokens.company} ${tokens.row} ${tokens.meta}`}
       >
         <Highlighted text={ticket.company?.name ?? ''} words={companyWords} />
       </td>
 
       <td
-        className={`hidden whitespace-nowrap pr-3 font-mono tabular-nums text-muted-foreground lg:table-cell ${tokens.row} ${tokens.mono}`}
+        className={`hidden whitespace-nowrap pr-3 font-mono tabular-nums text-muted-foreground @4xl:table-cell ${tokens.row} ${tokens.mono}`}
       >
         {formatCreated(ticket.created_at)}
+      </td>
+
+      {/* Only on statuses that wait on someone, where an old one is a thing to
+          chase; amber once it is STALE_DAYS old. */}
+      <td className={`whitespace-nowrap pr-3 text-right ${tokens.row} ${tokens.mono}`}>
+        {since && since.status === ticket.status && isWaitingStatus(ticket.status) && (
+          <WaitingAge since={since} />
+        )}
       </td>
 
       <td className={`whitespace-nowrap pr-3 ${tokens.row}`}>
@@ -1295,6 +1347,29 @@ const TicketRow = forwardRef<HTMLTableRowElement, TicketRowProps>(function Ticke
     </tr>
   );
 });
+
+function WaitingAge({ since, className }: { since: SinceEntry; className?: string }) {
+  const days = daysSince(since.since);
+  const stale = days >= STALE_DAYS;
+  const when = new Date(since.since).toLocaleDateString(undefined, { day: 'numeric', month: 'numeric' });
+  return (
+    <span
+      title={
+        since.guessed
+          ? `Mindestens seit ${when} (Erstellung) in diesem Status`
+          : `Seit ${when} in diesem Status`
+      }
+      className={[
+        'whitespace-nowrap font-mono tabular-nums',
+        stale ? 'font-medium text-tone-warning' : 'text-muted-foreground',
+        className ?? '',
+      ].join(' ')}
+    >
+      {since.guessed && days > 0 ? '≥' : ''}
+      {formatDays(days)}
+    </span>
+  );
+}
 
 function SkeletonRows({ tokens }: { tokens: DensityTokens }) {
   return (

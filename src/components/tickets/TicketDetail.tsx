@@ -7,6 +7,7 @@ import {
   Calendar,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   Circle,
   Clock,
   Download,
@@ -69,9 +70,11 @@ interface TicketDetailProps {
   /**
    * `embedded` renders inside the main window: a back arrow, and a button to
    * pop the ticket out. `window` renders as its own window: a close button, and
-   * no pop-out, since it already is one.
+   * no pop-out, since it already is one. `pane` renders beside the ticket
+   * list on a wide window: no back arrow (the list is right there), a pop-out
+   * and a close button that hides the pane.
    */
-  variant?: 'embedded' | 'window';
+  variant?: 'embedded' | 'window' | 'pane';
 }
 
 /**
@@ -132,6 +135,29 @@ export function TicketDetail({
   });
   const hasTemplateContent = hasFormRows || templateFields.length > 0;
   const hasDescription = Boolean(ticket.description?.trim());
+
+  /**
+   * The form is read once, when the ticket is new to you; after that it is
+   * the history you come back for. So a ticket you have opened before shows
+   * the form as one summary line, and the history moves up the page.
+   */
+  const [formCollapsed, setFormCollapsed] = useState(
+    () => hasTemplateContent && formSeen().has(ticket.id),
+  );
+  useEffect(() => {
+    markFormSeen(ticket.id);
+  }, [ticket.id]);
+  const formSummaryText = hasFormRows
+    ? formSummary(
+        visibleRows(ticketForm).rows
+          .filter((row) => row.kind !== 'section')
+          .map((row) => ({ values: row.values, files: row.files })),
+      )
+    : formSummary(
+        templateFields
+          .filter((field) => !field.isEmpty)
+          .map((field) => ({ values: [field.value], files: [] })),
+      );
 
   const fetchHistory = useCallback(async () => {
     try {
@@ -316,7 +342,10 @@ export function TicketDetail({
   const openTodos = todos.filter((t) => !t.checked).length;
 
   return (
-    <div className="space-y-4">
+    // A container, so the two-column layout follows the width this detail
+    // actually has — full width, a pane beside the list, or its own window —
+    // rather than the width of the screen.
+    <div className="@container space-y-4">
       {/* Header */}
       <div className="flex items-start gap-3">
         {variant === 'embedded' && (
@@ -388,7 +417,7 @@ export function TicketDetail({
               Weiterleiten
             </Button>
           )}
-          {variant === 'embedded' ? (
+          {variant !== 'window' && (
             <Button
               variant="outline"
               size="icon"
@@ -398,12 +427,13 @@ export function TicketDetail({
             >
               <ExternalLink className="h-4 w-4" />
             </Button>
-          ) : (
+          )}
+          {variant !== 'embedded' && (
             <Button
               variant="ghost"
               size="icon"
               onClick={onBack}
-              aria-label="Fenster schließen"
+              aria-label={variant === 'pane' ? 'Ticket schließen' : 'Fenster schließen'}
               className="h-8 w-8 text-muted-foreground hover:text-foreground"
             >
               <X className="h-4 w-4" />
@@ -412,7 +442,7 @@ export function TicketDetail({
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid gap-4 @2xl:grid-cols-[minmax(0,1fr)_280px] @5xl:grid-cols-[minmax(0,1fr)_300px]">
         {/* Main column */}
         <div className="min-w-0 space-y-4">
           {/* The ticket's actual content, not hidden behind a tab. */}
@@ -422,6 +452,19 @@ export function TicketDetail({
               <h2 className="text-xs font-semibold uppercase tracking-wide">
                 {hasTemplateContent && !hasDescription ? 'Formular' : 'Beschreibung'}
               </h2>
+              {hasTemplateContent && (
+                <button
+                  type="button"
+                  onClick={() => setFormCollapsed((collapsed) => !collapsed)}
+                  aria-expanded={!formCollapsed}
+                  className="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  {formCollapsed ? 'Formular einblenden' : 'Formular einklappen'}
+                  <ChevronDown
+                    className={`h-3 w-3 transition-transform ${formCollapsed ? '' : 'rotate-180'}`}
+                  />
+                </button>
+              )}
             </div>
             <CardContent className="space-y-4 p-3">
               {hasDescription && (
@@ -430,7 +473,21 @@ export function TicketDetail({
                 </p>
               )}
 
-              {hasTemplateContent && (
+              {hasTemplateContent && formCollapsed && (
+                <button
+                  type="button"
+                  onClick={() => setFormCollapsed(false)}
+                  className={[
+                    'flex w-full items-center gap-2 rounded-md text-left text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                    hasDescription ? 'border-t pt-3' : '',
+                  ].join(' ')}
+                >
+                  <span className="shrink-0 text-[11px] uppercase tracking-wide">Formular</span>
+                  <span className="min-w-0 flex-1 truncate">{formSummaryText}</span>
+                </button>
+              )}
+
+              {hasTemplateContent && !formCollapsed && (
                 <>
                   {hasDescription && <div className="border-t pt-3" />}
                   {hasFormRows ? (
@@ -859,6 +916,42 @@ function Meta({
 }
 
 /** Minutes as `1:45 h` past the hour, plain minutes below it. */
+const FORM_SEEN_KEY = 'ticketbase.formSeen';
+
+function formSeen(): Set<number> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(FORM_SEEN_KEY) ?? '[]') as number[]);
+  } catch {
+    return new Set();
+  }
+}
+
+/** Remembers the last few hundred tickets whose form has been shown. */
+function markFormSeen(ticketId: number) {
+  const seen = [...formSeen()].filter((id) => id !== ticketId);
+  seen.push(ticketId);
+  try {
+    localStorage.setItem(FORM_SEEN_KEY, JSON.stringify(seen.slice(-500)));
+  } catch {
+    // Not worth failing over: the form just stays expanded.
+  }
+}
+
+/** "Drucker · HP LaserJet M404 · Papierstau, Offline · 1 Foto" */
+function formSummary(answers: Array<{ values: string[]; files: string[] }>): string {
+  const parts: string[] = [];
+  let files = 0;
+  for (const answer of answers) {
+    files += answer.files.length;
+    const text = answer.values.join(', ').replace(/\s+/g, ' ').trim();
+    if (text) parts.push(text.length > 40 ? `${text.slice(0, 39)}…` : text);
+  }
+  const shown = parts.slice(0, 4);
+  if (parts.length > shown.length) shown.push(`+${parts.length - shown.length}`);
+  if (files > 0) shown.push(`${files} ${files === 1 ? 'Datei' : 'Dateien'}`);
+  return shown.join(' · ') || 'Keine Angaben';
+}
+
 function formatMinutes(minutes: number): string {
   if (!Number.isFinite(minutes) || minutes <= 0) return '0 Min.';
   if (minutes < 60) return `${minutes} Min.`;

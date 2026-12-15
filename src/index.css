@@ -74,6 +74,15 @@
   --color-tone-success-soft: hsl(var(--tone-success-soft));
   --color-tone-danger: hsl(var(--tone-danger));
   --color-tone-danger-soft: hsl(var(--tone-danger-soft));
+
+  /* Brand accent, taken from the logo. Used sparingly — the selected nav item,
+     focus rings and the running timer — and never for status, which stays on
+     the semantic tones above. `brand` is the fill, `brand-ink` the same hue
+     dark enough to read as text or a line on the background. */
+  --color-brand: hsl(var(--brand));
+  --color-brand-foreground: hsl(var(--brand-foreground));
+  --color-brand-ink: hsl(var(--brand-ink));
+  --color-brand-soft: hsl(var(--brand-soft));
 }
 
 :root {
@@ -99,7 +108,7 @@
   --destructive-foreground: 0 0% 98%;
   --border: 0 0% 89.8%;
   --input: 0 0% 89.8%;
-  --ring: 0 0% 3.9%;
+  --ring: var(--brand-ink);
   --chart-1: 12 76% 61%;
   --chart-2: 173 58% 39%;
   --chart-3: 197 37% 24%;
@@ -112,7 +121,7 @@
   --sidebar-accent: 0 0% 96.1%;
   --sidebar-accent-foreground: 0 0% 9%;
   --sidebar-border: 0 0% 89.8%;
-  --sidebar-ring: 0 0% 3.9%;
+  --sidebar-ring: var(--brand-ink);
 
   /* Semantic tones. Chosen for contrast against --background, not for brand. */
   --tone-neutral: 220 9% 40%;
@@ -127,6 +136,11 @@
   --tone-success-soft: 149 65% 94%;
   --tone-danger: 0 68% 42%;
   --tone-danger-soft: 0 90% 96%;
+
+  --brand: 71 91% 54%;
+  --brand-foreground: 75 60% 10%;
+  --brand-ink: 76 75% 28%;
+  --brand-soft: 72 80% 92%;
 
   --scrollbar-thumb: 0 0% 0% / 0.22;
   --scrollbar-thumb-hover: 0 0% 0% / 0.38;
@@ -151,7 +165,7 @@
   --destructive-foreground: 0 0% 98%;
   --border: 0 0% 14.9%;
   --input: 0 0% 14.9%;
-  --ring: 0 0% 83.1%;
+  --ring: var(--brand-ink);
   --chart-1: 220 70% 50%;
   --chart-2: 160 60% 45%;
   --chart-3: 30 80% 55%;
@@ -164,7 +178,7 @@
   --sidebar-accent: 0 0% 14.9%;
   --sidebar-accent-foreground: 0 0% 98%;
   --sidebar-border: 0 0% 14.9%;
-  --sidebar-ring: 0 0% 83.1%;
+  --sidebar-ring: var(--brand-ink);
 
   /* Lifted for legibility on the dark ground; softs become low-alpha grounds. */
   --tone-neutral: 220 10% 70%;
@@ -179,6 +193,11 @@
   --tone-success-soft: 150 50% 13%;
   --tone-danger: 0 85% 72%;
   --tone-danger-soft: 0 50% 17%;
+
+  --brand: 71 91% 54%;
+  --brand-foreground: 75 60% 8%;
+  --brand-ink: 71 91% 58%;
+  --brand-soft: 74 45% 12%;
 
   --scrollbar-thumb: 0 0% 100% / 0.2;
   --scrollbar-thumb-hover: 0 0% 100% / 0.34;

@@ -13,6 +13,7 @@ import { parseTicketDate } from '@/lib/ticketDate';
 import { STOP, toPlayerState, type PlayerState } from '@/lib/playerStatus';
 import { isSaveStatusComplete, useSaveStatuses } from '@/lib/saveStatuses';
 import { timerRecord, timerStatus, type Timer } from '@/lib/sync';
+import { announceTimer, onTimerAnnounced } from '@/lib/timerEvents';
 import { saveWorkEntry, toServerDateTime, WorkEntryError } from '@/lib/workEntry';
 import { SaveStatusFields } from './SaveStatusFields';
 import { Ticket } from '@/types/api';
@@ -189,6 +190,17 @@ export function TicketPlayerControls({ ticket, onStatusChange }: TicketPlayerCon
     return () => clearInterval(interval);
   }, [refreshStatus]);
 
+  // The titlebar pill paused or resumed this ticket's clock: catch up now
+  // rather than at the next poll. Only the pill's announcements — our own
+  // would start a loop.
+  useEffect(
+    () =>
+      onTimerAnnounced(({ ticketId, source }) => {
+        if (source === 'pill' && ticketId === ticket.id) void refreshStatus();
+      }),
+    [ticket.id, refreshStatus],
+  );
+
   // Tick the display once a second, only while the clock is actually running.
   // The dependency is a boolean, so this interval is created once per run
   // rather than once per second.
@@ -222,6 +234,7 @@ export function TicketPlayerControls({ ticket, onStatusChange }: TicketPlayerCon
           setIsApproximate(false);
           setNowMs(Date.now());
           setTimer(await timerRecord(ticket.id, 'start'));
+          announceTimer({ ticketId: ticket.id, state: 'playing', source: 'controls' });
           onStatusChange?.();
           return;
         }
@@ -254,6 +267,7 @@ export function TicketPlayerControls({ ticket, onStatusChange }: TicketPlayerCon
         if (response.status === 'success') {
           setPlayerState('paused');
           setTimer(await timerRecord(ticket.id, 'pause'));
+          announceTimer({ ticketId: ticket.id, state: 'paused', source: 'controls' });
           onStatusChange?.();
         } else {
           toast.error('Zeiterfassung konnte nicht pausiert werden');
@@ -274,6 +288,7 @@ export function TicketPlayerControls({ ticket, onStatusChange }: TicketPlayerCon
           setNowMs(Date.now());
           setPlayerState('playing');
           setTimer(await timerRecord(ticket.id, 'resume'));
+          announceTimer({ ticketId: ticket.id, state: 'playing', source: 'controls' });
           onStatusChange?.();
         } else {
           toast.error('Zeiterfassung konnte nicht fortgesetzt werden');
@@ -318,6 +333,7 @@ export function TicketPlayerControls({ ticket, onStatusChange }: TicketPlayerCon
         await timerRecord(ticket.id, 'clear');
         setTimer(null);
         setIsApproximate(false);
+        announceTimer({ ticketId: ticket.id, state: 'stopped', source: 'controls' });
         setIsStopDialogOpen(false);
         setStopMessage('');
         setStopAppointment('');

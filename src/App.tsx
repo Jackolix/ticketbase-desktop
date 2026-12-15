@@ -28,8 +28,10 @@ import { WindowManager } from "./lib/windowManager";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { SyncIndicator } from "./components/SyncIndicator";
 import { NotificationHub } from "./components/NotificationHub";
+import { RunningTimerPill } from "./components/RunningTimerPill";
 import { Titlebar } from "./components/Titlebar";
 import { CommandPalette } from "./components/CommandPalette";
+import { useMediaQuery } from "./hooks/useMediaQuery";
 
 function AppContent() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -50,6 +52,15 @@ function AppContent() {
   const [showPalette, setShowPalette] = useState(false);
   // Controlled so the titlebar can toggle it from outside the provider.
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  /**
+   * Wide enough to keep the ticket list beside an open ticket.
+   *
+   * Below this, opening a ticket replaces the list, as it always has. Above
+   * it, the list stays on the left and the ticket opens on the right, so
+   * working down a queue is a click (or an arrow key) per ticket instead of
+   * open, read, back, find your place, open the next.
+   */
+  const isWide = useMediaQuery("(min-width: 1500px)");
 
   // Global shortcuts: Ctrl/Cmd+K opens the palette, Ctrl+Shift+D the debug panel.
   useEffect(() => {
@@ -237,7 +248,31 @@ function AppContent() {
     }
   };
 
+  // The list and the ticket side by side: only from the board, where the list
+  // is what you came from. A ticket opened from the Dashboard, Today or a
+  // notification still takes the whole page.
+  const isSplit = isWide && currentView === "tickets" && selectedTicket !== null;
+
   const renderContent = () => {
+    if (isSplit && selectedTicket) {
+      return (
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(380px,2fr)_minmax(0,3fr)] gap-4">
+          <div className="flex min-h-0 flex-col">
+            <TicketBoard onTicketSelect={handleTicketSelect} selectedId={selectedTicket.id} />
+          </div>
+          <div className="min-h-0 overflow-y-auto rounded-lg border bg-background p-4">
+            <TicketDetail
+              key={selectedTicket.id}
+              ticket={selectedTicket}
+              onBack={handleTicketBack}
+              onSelectTicket={handleRelatedSelect}
+              variant="pane"
+            />
+          </div>
+        </div>
+      );
+    }
+
     // If a ticket is selected, always show the ticket detail view
     if (selectedTicket) {
       return (
@@ -291,6 +326,7 @@ function AppContent() {
           </button>
         }
       >
+        <RunningTimerPill onOpenTicket={(id) => void loadTicketById(id)} />
         <SyncIndicator />
         <NotificationHub onOpenTicket={(id) => void loadTicketById(id)} />
       </Titlebar>
@@ -305,7 +341,7 @@ function AppContent() {
             else, this is the scroller. */}
         <div
           className={`min-h-0 flex-1 p-4 ${
-            currentView === 'tickets' && !selectedTicket
+            currentView === 'tickets' && (!selectedTicket || isSplit)
               ? // `flex flex-col` is load-bearing: without it this is a block
                 // container, the board's own `flex-1` means nothing, and it
                 // grows to fit every row instead of scrolling inside itself.
