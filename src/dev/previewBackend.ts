@@ -527,24 +527,43 @@ const HTTP_FIXTURES: Array<[RegExp, unknown | ((url: string) => unknown)]> = [
       ? makeSamplePdf()
       : makeSampleScreenshot(),
   ],
-  [/getTicketData/, {
-    status: 'success',
-    ticket_data: [
+  // Per ticket, so the Today view's "Heute bearbeitet" has something to show:
+  // every third of Anna's tickets got an entry from her today.
+  [/getTicketData/, (_url: string, body: string) => {
+    const ticketId = Number((JSON.parse(body || '{}') as { ticket_id?: number }).ticket_id) || 4700;
+    const index = MINE.findIndex((t) => t.id === ticketId);
+    const today = index >= 0 && index % 3 === 0;
+    const hour = 8 + ((index / 3) % 8);
+    const entries = [
       {
-        id: 1, ticket_id: 4700, technician_id: 17, status_id: 3,
-        technician_reply: '<p>Exchange-Warteschlange geprüft, 240 Nachrichten blockiert. Transportregel angepasst.</p>',
-        created_at: '2026-09-01 14:22:00', updated_at: '2026-09-01 14:22:00',
-        service_start: 0, service_end: 0, total_time: 2700,
+        id: ticketId * 10 + 1, ticket_id: ticketId, technician_id: 17, status_id: 13,
+        technician_reply: 'Exchange-Warteschlange geprüft, 240 Nachrichten blockiert. Transportregel angepasst.',
+        created_at: today ? backendDate(0, hour, 20) : backendDate(3, 14, 22),
+        updated_at: today ? backendDate(0, hour, 20) : backendDate(3, 14, 22),
+        service_start: 0, service_end: 0, total_time: today ? 30 + (index % 4) * 15 : 45,
         user: { name: 'Anna Weber' }, status_name: 'In Bearbeitung',
       },
       {
-        id: 2, ticket_id: 4700, technician_id: 18, status_id: 2,
-        technician_reply: '<p>Rückmeldung vom Kunden abgewartet.</p>',
-        created_at: '2026-08-31 09:10:00', updated_at: '2026-08-31 09:10:00',
-        service_start: 0, service_end: 0, total_time: 900,
+        id: ticketId * 10 + 2, ticket_id: ticketId, technician_id: 18, status_id: 2,
+        technician_reply: 'Rückmeldung vom Kunden abgewartet.',
+        created_at: backendDate(4, 9, 10), updated_at: backendDate(4, 9, 10),
+        service_start: 0, service_end: 0, total_time: 15,
         user: { name: 'Tim Kern' }, status_name: 'Terminiert',
       },
-    ],
+    ];
+    if (today && index % 2 === 0) {
+      entries.unshift({
+        ...entries[0],
+        id: ticketId * 10 + 3,
+        technician_reply: 'Kunde informiert, Ticket zur Prüfung.',
+        created_at: backendDate(0, hour + 1, 5),
+        updated_at: backendDate(0, hour + 1, 5),
+        total_time: 15,
+        status_id: 3,
+        status_name: 'Prüfen',
+      });
+    }
+    return { status: 'success', ticket_data: entries };
   }],
   [/getCheckList/, {
     status: 'success',

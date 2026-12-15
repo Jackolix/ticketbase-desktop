@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Clock, Coffee, ListTodo, Pause, Play, Timer } from 'lucide-react';
+import { CalendarDays, CheckCheck, Clock, Coffee, ListTodo, Pause, Play, Timer } from 'lucide-react';
 
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { onSyncChanged, queryTickets } from '@/lib/sync';
+import { useAuth } from '@/contexts/AuthContext';
+import { apiClient } from '@/lib/api';
+import { getTicket, onSyncChanged, queryTickets } from '@/lib/sync';
+import { WORK_SAVED_EVENT } from '@/lib/workEntry';
+import { rememberedWorkedTickets, summarizeWorkedToday, type WorkedTicket } from '@/lib/workedToday';
 import { compareTicketDates, parseTicketDate } from '@/lib/ticketDate';
 import { isRunning, toPlayerState } from '@/lib/playerStatus';
 import { TONE_BADGE, TONE_RAIL, priorityLabel, priorityTone, statusTone } from '@/lib/ticketStatus';
@@ -16,7 +20,7 @@ import {
   minutesOfDay,
   visibleRange,
 } from '@/lib/dayPlan';
-import { Ticket } from '@/types/api';
+import { Ticket, TicketHistory } from '@/types/api';
 
 interface TodayViewProps {
   onTicketSelect: (ticket: Ticket) => void;
@@ -103,6 +107,10 @@ export function TodayView({ onTicketSelect }: TodayViewProps) {
     [mine],
   );
 
+  const { user } = useAuth();
+  const worked = useWorkedToday(mine, user?.id, isLoading);
+  const bookedTotal = worked.items.reduce((sum, item) => sum + item.minutes, 0);
+
   const slots = useMemo(
     () =>
       layoutSlots(
@@ -157,7 +165,7 @@ export function TodayView({ onTicketSelect }: TodayViewProps) {
         </p>
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
           label="Nächster Termin"
           value={next ? formatClock(next.start) : '—'}
@@ -183,6 +191,16 @@ export function TodayView({ onTicketSelect }: TodayViewProps) {
           icon={Timer}
           tone={running && isRunning(running.playStatus) ? 'active' : undefined}
           onClick={running ? () => onTicketSelect(running) : undefined}
+        />
+        <Stat
+          label="Heute gebucht"
+          value={worked.loading && worked.items.length === 0 ? '…' : bookedTotal > 0 ? formatDuration(bookedTotal) : '—'}
+          detail={
+            worked.items.length === 0
+              ? 'Noch keine Einträge'
+              : `${worked.items.length} ${worked.items.length === 1 ? 'Ticket' : 'Tickets'}`
+          }
+          icon={CheckCheck}
         />
       </div>
 
@@ -292,7 +310,10 @@ export function TodayView({ onTicketSelect }: TodayViewProps) {
           </div>
         </Card>
 
-        <Card className="gap-0 overflow-hidden py-0 lg:sticky lg:top-0">
+        <div className="space-y-4 lg:sticky lg:top-0">
+        <WorkedTodayCard worked={worked} onTicketSelect={onTicketSelect} />
+
+        <Card className="gap-0 overflow-hidden py-0">
           <div className="border-b px-3 py-2">
             <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide">
               <ListTodo className="h-3.5 w-3.5 text-muted-foreground" />
@@ -330,8 +351,203 @@ export function TodayView({ onTicketSelect }: TodayViewProps) {
             </ul>
           )}
         </Card>
+        </div>
       </div>
     </div>
+  );
+}
+
+interface WorkedToday {
+  items: Array<WorkedTicket & { ticket: Ticket | null }>;
+  loading: boolean;
+  failed: boolean;
+}
+
+/** Re-reading every history is a request per ticket; the sync ticks faster than that is worth. */
+const WORKED_REFRESH_MS = 2 * 60_000;
+const WORKED_CONCURRENCY = 4;
+
+/**
+ * The user's work entries from today, from each candidate ticket's history.
+ * See src/lib/workedToday.ts for why it is assembled this way.
+ *
+ * Candidates are the user's own tickets plus the ones this client saved an
+ * entry on today, which covers tickets that were closed since and left the
+ * store. Histories are cached per ticket: a save refetches just that ticket,
+ * a sync refetches everything at most every WORKED_REFRESH_MS.
+ */
+function useWorkedToday(mine: Ticket[], userId: number | undefined, storeLoading: boolean): WorkedToday {
+  const histories = useRef(new Map<number, TicketHistory[]>());
+  const lastFull = useRef(0);
+  const [version, setVersion] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [items, setItems] = useState<WorkedToday['items']>([]);
+  const mineRef = useRef(mine);
+  useEffect(() => {
+    mineRef.current = mine;
+  }, [mine]);
+
+  const fetchHistories = useCallback(async (ids: number[]) => {
+    let errors = 0;
+    const queue = [...ids];
+    const worker = async () => {
+      for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+        try {
+          const response = await apiClient.getTicketData(id);
+          if (response.status === 'success') histories.current.set(id, response.ticket_data ?? []);
+          else errors += 1;
+        } catch {
+          errors += 1;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: WORKED_CONCURRENCY }, worker));
+    setFailed(errors > 0 && errors === ids.length);
+    setVersion((v) => v + 1);
+  }, []);
+
+  const refreshAll = useCallback(
+    async (force: boolean) => {
+      if (!force && Date.now() - lastFull.current < WORKED_REFRESH_MS) return;
+      lastFull.current = Date.now();
+      const ids = new Set([...mineRef.current.map((t) => t.id), ...rememberedWorkedTickets()]);
+      // Drop tickets that are no longer candidates (handed over, or a new day).
+      for (const id of histories.current.keys()) if (!ids.has(id)) histories.current.delete(id);
+      setLoading(true);
+      try {
+        await fetchHistories([...ids]);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [fetchHistories],
+  );
+
+  // First load, once the store has answered so `mine` is complete.
+  useEffect(() => {
+    if (storeLoading || userId === undefined) return;
+    void refreshAll(true);
+  }, [storeLoading, userId, refreshAll]);
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void onSyncChanged(() => void refreshAll(false)).then((off) => {
+      if (disposed) off();
+      else unlisten = off;
+    });
+
+    // Saved in this window, or (via storage) in a ticket window.
+    const onSaved = (event: Event) => {
+      const id = (event as CustomEvent<number>).detail;
+      if (typeof id === 'number') void fetchHistories([id]);
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== 'worked-tickets') return;
+      // New ids, plus the last one: the ticket just saved, whose history is stale either way.
+      const ids = rememberedWorkedTickets();
+      const stale = ids.filter((id, i) => !histories.current.has(id) || i === ids.length - 1);
+      if (stale.length > 0) void fetchHistories(stale);
+    };
+    window.addEventListener(WORK_SAVED_EVENT, onSaved);
+    window.addEventListener('storage', onStorage);
+
+    return () => {
+      disposed = true;
+      if (unlisten) unlisten();
+      window.removeEventListener(WORK_SAVED_EVENT, onSaved);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [refreshAll, fetchHistories]);
+
+  // Summarise and attach the ticket for display.
+  useEffect(() => {
+    if (userId === undefined) return;
+    let cancelled = false;
+    const summary = summarizeWorkedToday([...histories.current.values()].flat(), userId);
+    void Promise.all(
+      summary.map(async (item) => ({
+        ...item,
+        ticket: mineRef.current.find((t) => t.id === item.ticketId) ?? (await getTicket(item.ticketId).catch(() => null)),
+      })),
+    ).then((resolved) => {
+      if (!cancelled) setItems(resolved);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [version, userId]);
+
+  return { items, loading, failed };
+}
+
+function WorkedTodayCard({
+  worked,
+  onTicketSelect,
+}: {
+  worked: WorkedToday;
+  onTicketSelect: (ticket: Ticket) => void;
+}) {
+  return (
+    <Card className="gap-0 overflow-hidden py-0">
+      <div className="border-b px-3 py-2">
+        <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide">
+          <CheckCheck className="h-3.5 w-3.5 text-muted-foreground" />
+          Heute bearbeitet
+        </h2>
+        <p className="text-[11px] text-muted-foreground">Tickets mit deinen Einträgen von heute</p>
+      </div>
+      {worked.items.length === 0 ? (
+        <p className="px-3 py-6 text-center text-xs text-muted-foreground">
+          {worked.loading
+            ? 'Einträge werden geladen …'
+            : worked.failed
+              ? 'Die Einträge konnten nicht geladen werden.'
+              : 'Heute noch nichts gebucht.'}
+        </p>
+      ) : (
+        <ul className="divide-y">
+          {worked.items.map((item) => {
+            const ticket = item.ticket;
+            return (
+              <li key={item.ticketId}>
+                <button
+                  type="button"
+                  disabled={!ticket}
+                  onClick={() => ticket && onTicketSelect(ticket)}
+                  title={item.lastText || undefined}
+                  className="flex w-full items-start gap-2.5 px-3 py-2 text-left hover:bg-accent/50 focus:bg-accent/50 focus:outline-none disabled:cursor-default"
+                >
+                  <span
+                    className={`mt-0.5 h-7 w-[3px] shrink-0 rounded-full ${TONE_RAIL[statusTone(item.lastStatus)]}`}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">
+                      {ticket?.summary || `Ticket ${item.ticketId}`}
+                    </span>
+                    <span className="block truncate text-[11px] text-muted-foreground">
+                      <span className="font-mono tabular-nums">{item.ticketId}</span>
+                      {' · '}
+                      {[ticket?.company?.name, item.lastStatus].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block font-mono text-xs font-semibold tabular-nums">
+                      {item.minutes > 0 ? formatDuration(item.minutes) : '—'}
+                    </span>
+                    <span className="block font-mono text-[11px] tabular-nums text-muted-foreground">
+                      {formatClock(minutesOfDay(item.lastAt))}
+                      {item.entries > 1 ? ` · ${item.entries}×` : ''}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
   );
 }
 

@@ -1,5 +1,6 @@
 import { apiClient } from '@/lib/api';
 import { PAUSE, PLAY, RESUME, STOP } from '@/lib/playerStatus';
+import { rememberWorkedTicket } from '@/lib/workedToday';
 import type { ApiResponse } from '@/types/api';
 
 /**
@@ -107,7 +108,17 @@ export async function saveWorkEntry(entry: WorkEntry): Promise<void> {
     }),
     'Der Server hat den Eintrag abgelehnt.',
   );
+
+  try {
+    rememberWorkedTicket(entry.ticketId);
+    window.dispatchEvent(new CustomEvent(WORK_SAVED_EVENT, { detail: entry.ticketId }));
+  } catch {
+    // Only feeds the Today view; the entry itself is saved.
+  }
 }
+
+/** Fired on `window` after a work entry was saved; `detail` is the ticket id. */
+export const WORK_SAVED_EVENT = 'work-entry-saved';
 
 /** `Date` → `YYYY-MM-DD HH:mm:ss` in local time, the format the server parses. */
 export function toServerDateTime(date: Date): string {
