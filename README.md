@@ -58,7 +58,7 @@ npm run tauri build -- --target x86_64-pc-windows-msvc
 Visit the [Releases](../../releases) page to download the latest version:
 
 - **Windows**: Download the `.msi` installer or portable `.exe`
-- **macOS**: Download the `.dmg` file (Intel or Apple Silicon)
+- **macOS**: Download the `.dmg` file (Apple Silicon only)
 - **Linux**: Download the `.AppImage` or `.deb` package
 
 ### Platform-Specific Notes

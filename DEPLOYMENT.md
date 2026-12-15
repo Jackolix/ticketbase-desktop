@@ -6,7 +6,7 @@ This guide explains how to set up automated builds and releases for all platform
 
 The workflow is already configured! It will:
 - ✅ Build for **Windows** (x64)
-- ✅ Build for **macOS** (Intel + Apple Silicon)
+- ✅ Build for **macOS** (Apple Silicon only)
 - ✅ Build for **Linux** (Ubuntu/AppImage/Deb)
 - ✅ Create GitHub releases automatically
 - ✅ Handle code signing (when configured)
@@ -127,8 +127,7 @@ After successful builds, you'll get:
 - `app-name_1.0.0_x64.exe` - Portable executable
 
 ### macOS
-- `app-name_1.0.0_aarch64.dmg` - Apple Silicon (M1/M2)
-- `app-name_1.0.0_x64.dmg` - Intel Macs
+- `app-name_1.0.0_aarch64.dmg` - Apple Silicon (no Intel build)
 
 ### Linux
 - `app-name_1.0.0_amd64.AppImage` - Universal Linux app
