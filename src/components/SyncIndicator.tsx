@@ -62,7 +62,12 @@ export function SyncIndicator() {
               ].join(' ')}
             >
               {icon}
-              <span className="tabular-nums">{label}</span>
+              {/* On a narrow window the titlebar also has to leave room to
+                  drag it, so the time goes into the tooltip. A failure keeps
+                  its words: that one should not need a hover. */}
+              <span className={`tabular-nums ${isFailed ? '' : 'hidden min-[1000px]:inline'}`}>
+                {label}
+              </span>
             </span>
           </TooltipTrigger>
           <TooltipContent side="bottom" className="max-w-xs">

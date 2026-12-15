@@ -3,7 +3,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Minus, Square, Copy, X } from 'lucide-react';
 
 interface TitlebarProps {
-  title: string;
+  /** Window title; left out in the main window, where the tabs say where you are. */
+  title?: string;
   /** Rendered before the title — the sidebar toggle, typically. */
   leading?: ReactNode;
   /** Context after the title, e.g. the current view. */
@@ -95,9 +96,11 @@ export function Titlebar({ title, leading, subtitle, children }: TitlebarProps) 
       {leading}
 
       {/* Labels are inert so they never swallow a drag. */}
-      <span data-tauri-drag-region className="pointer-events-none text-xs font-medium">
-        {title}
-      </span>
+      {title && (
+        <span data-tauri-drag-region className="pointer-events-none text-xs font-medium">
+          {title}
+        </span>
+      )}
       {subtitle && (
         <>
           <span data-tauri-drag-region className="pointer-events-none text-muted-foreground">
@@ -138,7 +141,7 @@ function TitlebarButton({
       aria-label={label}
       title={label}
       className={[
-        'inline-flex h-9 w-11 items-center justify-center transition-colors',
+        'inline-flex h-full w-11 items-center justify-center transition-colors',
         'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
         danger
           ? 'hover:bg-destructive hover:text-destructive-foreground'

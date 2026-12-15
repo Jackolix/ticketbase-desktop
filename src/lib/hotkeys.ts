@@ -108,6 +108,8 @@ export const SHORTCUT_HELP: Array<{ group: string; items: Array<[Hotkey, string]
     group: 'Überall',
     items: [
       ['mod+k', 'Befehlspalette öffnen'],
+      ['mod+1', 'Dashboard (2 Tickets, 3 Heute, 4 Wiki, 5 Berichte)'],
+      ['mod+n', 'Neues Ticket'],
       ['?', 'Diese Übersicht'],
     ],
   },

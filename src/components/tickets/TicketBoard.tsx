@@ -872,7 +872,11 @@ export function TicketBoard({ onTicketSelect, selectedId = null }: TicketBoardPr
                     onExitTop={() => searchRef.current?.focus()}
                     onSelect={() => onTicketSelect(ticket, true)}
                     onOpenWindow={(e) => void openInWindow(ticket, e)}
-                    onHoverStart={(event) => showPreview(ticket, event)}
+                    // The open ticket is already beside the list; a preview
+                    // card would only cover the rows.
+                    onHoverStart={(event) => {
+                      if (selectedId === null) showPreview(ticket, event);
+                    }}
                     onHoverEnd={hidePreview}
                   />
                 </TicketRowMenu>

@@ -201,7 +201,7 @@ export function RunningTimerPill({ onOpenTicket }: RunningTimerPillProps) {
         </span>
         <span className="font-mono tabular-nums text-muted-foreground">#{active.ticket.id}</span>
         {active.ticket.summary && (
-          <span className="hidden max-w-[180px] truncate xl:inline">{active.ticket.summary}</span>
+          <span className="hidden max-w-[180px] truncate min-[1600px]:inline">{active.ticket.summary}</span>
         )}
         <span className="font-mono font-medium tabular-nums">
           {elapsedMs !== null ? formatElapsed(elapsedMs) : playing ? 'läuft' : 'pausiert'}

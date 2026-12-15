@@ -7,7 +7,6 @@ import { ShortcutHelp } from "./components/ShortcutHelp";
 import { UpdaterProvider } from "./contexts/UpdaterContext";
 import { NotificationProvider } from "./contexts/NotificationContext";
 import { CustomLoginForm } from "./components/auth/CustomLoginForm";
-import { TicketAppSidebar } from "./components/TicketAppSidebar";
 import { Dashboard } from "./components/dashboard/Dashboard";
 import { TicketBoard } from "./components/tickets/TicketBoard";
 import { TicketDetail } from "./components/tickets/TicketDetail";
@@ -20,8 +19,6 @@ import { TicketWindow } from "./components/tickets/TicketWindow";
 import { UpdateNotification } from "./components/ui/UpdateNotification";
 import { DebugPanel } from "./components/debug/DebugPanel";
 import { Toaster } from "./components/ui/sonner";
-import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
-import { PanelLeft } from "lucide-react";
 import { Ticket } from "./types/api";
 import { getTicket } from "./lib/sync";
 import { WindowManager } from "./lib/windowManager";
@@ -32,6 +29,10 @@ import { RunningTimerPill } from "./components/RunningTimerPill";
 import { Titlebar } from "./components/Titlebar";
 import { CommandPalette } from "./components/CommandPalette";
 import { useMediaQuery } from "./hooks/useMediaQuery";
+import { useHotkey } from "./hooks/useHotkey";
+import { isEditableTarget } from "./lib/hotkeys";
+import { NAVIGATION, TopNav } from "./components/TopNav";
+import { UserMenu } from "./components/UserMenu";
 
 function AppContent() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -50,8 +51,6 @@ function AppContent() {
   const [isLoadingTicket, setIsLoadingTicket] = useState(false);
   const [showDebugPanel, setShowDebugPanel] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
-  // Controlled so the titlebar can toggle it from outside the provider.
-  const [sidebarOpen, setSidebarOpen] = useState(true);
   /**
    * Wide enough to keep the ticket list beside an open ticket.
    *
@@ -59,8 +58,11 @@ function AppContent() {
    * it, the list stays on the left and the ticket opens on the right, so
    * working down a queue is a click (or an arrow key) per ticket instead of
    * open, read, back, find your place, open the next.
+   *
+   * 1280 rather than the 1500 it needed with a sidebar: the navigation now
+   * lives in the titlebar, so the content has the whole window width.
    */
-  const isWide = useMediaQuery("(min-width: 1500px)");
+  const isWide = useMediaQuery("(min-width: 1280px)");
 
   // Global shortcuts: Ctrl/Cmd+K opens the palette, Ctrl+Shift+D the debug panel.
   useEffect(() => {
@@ -192,6 +194,24 @@ function AppContent() {
     setCurrentView("tickets");
   };
 
+  // Ctrl+1…5 for the tabs in the titlebar, Ctrl+N for a new ticket.
+  //
+  // Not from inside a text field: modifier shortcuts are otherwise allowed
+  // while typing, and leaving the page would throw away a half-written work
+  // entry or ticket. The browser's own Ctrl+N (a new window) is suppressed
+  // either way.
+  const navigateByKey = (view: string) => (event: KeyboardEvent) => {
+    event.preventDefault();
+    if (isEditableTarget(event.target)) return;
+    handleViewChange(view);
+  };
+  useHotkey('mod+1', navigateByKey(NAVIGATION[0].view));
+  useHotkey('mod+2', navigateByKey(NAVIGATION[1].view));
+  useHotkey('mod+3', navigateByKey(NAVIGATION[2].view));
+  useHotkey('mod+4', navigateByKey(NAVIGATION[3].view));
+  useHotkey('mod+5', navigateByKey(NAVIGATION[4].view));
+  useHotkey('mod+n', navigateByKey('new-ticket'));
+
   const handleTicketBack = () => {
     setTicketStack((stack) => stack.slice(0, -1));
     setCurrentView("tickets");
@@ -309,30 +329,19 @@ function AppContent() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden">
-      {/* The sidebar toggle, current view and sync state live in the window
-          frame, which reclaims the ~48px header row they used to occupy. */}
-      <Titlebar
-        title="Ticketbase"
-        subtitle={getBreadcrumbTitle()}
-        leading={
-          <button
-            type="button"
-            onClick={() => setSidebarOpen((open) => !open)}
-            aria-label={sidebarOpen ? 'Navigation einklappen' : 'Navigation ausklappen'}
-            title={sidebarOpen ? 'Navigation einklappen' : 'Navigation ausklappen'}
-            className="inline-flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            <PanelLeft className="h-3.5 w-3.5" />
-          </button>
-        }
-      >
+      {/* All of the app's chrome lives in the window frame: the places on the
+          left, what is going on and who you are on the right. There is no
+          sidebar, so the content below has the window's full width. */}
+      <Titlebar leading={<TopNav currentView={currentView} onViewChange={handleViewChange} />}>
         <RunningTimerPill onOpenTicket={(id) => void loadTicketById(id)} />
         <SyncIndicator />
         <NotificationHub onOpenTicket={(id) => void loadTicketById(id)} />
+        <UserMenu
+          isSettingsActive={currentView === "settings"}
+          onOpenSettings={() => handleViewChange("settings")}
+        />
       </Titlebar>
-      <SidebarProvider className="min-h-0 flex-1" open={sidebarOpen} onOpenChange={setSidebarOpen}>
-      <TicketAppSidebar currentView={currentView} onViewChange={handleViewChange} />
-      <SidebarInset className="min-h-0 overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* min-h-0 plus overflow-y-auto is what actually lets long pages scroll:
             without it the flex child grows past the viewport and is clipped. */}
         {/* The ticket board scrolls its own list — it has a sticky table
@@ -356,7 +365,7 @@ function AppContent() {
             {renderContent()}
           </ErrorBoundary>
         </div>
-      </SidebarInset>
+      </div>
       <CommandPalette
         open={showPalette}
         onOpenChange={setShowPalette}
@@ -370,7 +379,6 @@ function AppContent() {
         onClose={() => setShowDebugPanel(false)}
       />
       <Toaster />
-      </SidebarProvider>
     </div>
   );
 }
