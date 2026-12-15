@@ -9,19 +9,10 @@ import { PageHeader } from '@/components/PageHeader';
 import { apiClient } from '@/lib/api';
 import { cache } from '@/lib/cache';
 import { parseTicketDate } from '@/lib/ticketDate';
+import { flattenWikiData, type WikiArticle } from '@/lib/wikiData';
 
-interface WikiArticle {
-  id: number;
-  title: string;
-  content: string;
-  category: string;
-  folder: string;
-  writer?: { name: string; email: string };
-  created_at: string;
-  updated_at: string;
-}
-
-const CACHE_KEY = 'wiki_articles';
+// v2: earlier builds cached the raw category tree under 'wiki_articles'.
+const CACHE_KEY = 'wiki_articles_v2';
 const CACHE_TTL = 15 * 60 * 1000;
 
 /**
@@ -62,7 +53,7 @@ export function WikiSearch() {
     setError(null);
     try {
       const response = await apiClient.getWikiData();
-      const data = (response.wikiData ?? []) as WikiArticle[];
+      const data = flattenWikiData(response.wikiData);
       setArticles(data);
       cache.set(CACHE_KEY, data, CACHE_TTL);
     } catch (err) {
@@ -80,7 +71,7 @@ export function WikiSearch() {
   const folders = useMemo(() => {
     const counts = new Map<string, number>();
     for (const article of articles) {
-      const folder = article.folder?.trim() || 'Ohne Ordner';
+      const folder = article.folder || 'Ohne Ordner';
       counts.set(folder, (counts.get(folder) ?? 0) + 1);
     }
     return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
@@ -89,7 +80,7 @@ export function WikiSearch() {
   const results = useMemo(() => {
     const needle = debounced.trim().toLowerCase();
     return articles.filter((article) => {
-      const folder = article.folder?.trim() || 'Ohne Ordner';
+      const folder = article.folder || 'Ohne Ordner';
       if (activeFolder && folder !== activeFolder) return false;
       if (!needle) return true;
 

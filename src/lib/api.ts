@@ -491,13 +491,13 @@ class ApiClient {
 
   // Reports
   async getReport4(startDate: string, endDate: string): Promise<ApiResponse<{report: any[]}>> {
-    return this.request<ApiResponse<{report: any[]}>>(`/Report4?start_date=${startDate}&end_date=${endDate}`, {
+    return this.request<ApiResponse<{report: any[]}>>(`/Report4?start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`, {
       method: 'GET',
     });
   }
 
   async getReport5(startDate: string, endDate: string): Promise<ApiResponse<{report: any[]}>> {
-    return this.request<ApiResponse<{report: any[]}>>(`/Report5?start_date=${startDate}&end_date=${endDate}`, {
+    return this.request<ApiResponse<{report: any[]}>>(`/Report5?start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`, {
       method: 'GET',
     });
   }

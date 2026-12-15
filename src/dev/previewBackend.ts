@@ -628,49 +628,78 @@ const HTTP_FIXTURES: Array<[RegExp, unknown | ((url: string) => unknown)]> = [
     message: 'Ticket successfully created',
     ticket: { id: 4800, status_id: 1, created_at: new Date().toISOString() },
   })],
+  // The real shape: category -> folder -> article (WikiCategory::with('folder.article.writer')).
   [/getWikiData/, {
     status: 'success',
     wikiData: [
       {
         id: 1,
-        title: 'VPN-Zugang einrichten',
-        content: '<p>Schritt 1: Client installieren. Schritt 2: Profil importieren.</p>',
-        category: 'Anleitung',
-        folder: 'Netzwerk',
-        writer: { name: 'Anna Weber', email: 'a@example.test' },
-        created_at: '2026-01-04 09:00:00',
-        updated_at: '2026-08-19 11:20:00',
+        name: 'Anleitung',
+        folder: [
+          {
+            id: 1,
+            name: 'Netzwerk',
+            article: [
+              {
+                id: 1,
+                name: 'VPN-Zugang einrichten',
+                article: '<p>Schritt 1: Client installieren. Schritt 2: Profil importieren.</p>',
+                writer: { name: 'Anna Weber', email: 'a@example.test' },
+                created_at: '2026-01-04T08:00:00.000000Z',
+                updated_at: '2026-08-19T09:20:00.000000Z',
+              },
+            ],
+          },
+          {
+            id: 2,
+            name: 'Hardware',
+            article: [
+              {
+                id: 2,
+                name: 'Drucker am Terminalserver bereitstellen',
+                article: '<p>Treiber paketieren und per GPO verteilen.</p>',
+                writer: { name: 'Tim Kern', email: 't@example.test' },
+                created_at: '2026-02-11T08:00:00.000000Z',
+                updated_at: '2026-07-02T13:41:00.000000Z',
+              },
+            ],
+          },
+        ],
       },
       {
         id: 2,
-        title: 'Drucker am Terminalserver bereitstellen',
-        content: '<p>Treiber paketieren und per GPO verteilen.</p>',
-        category: 'Anleitung',
-        folder: 'Hardware',
-        writer: { name: 'Tim Kern', email: 't@example.test' },
-        created_at: '2026-02-11 09:00:00',
-        updated_at: '2026-07-02 15:41:00',
-      },
-      {
-        id: 3,
-        title: 'Exchange: Warteschlange prüfen',
-        content: '<p>Get-Queue verwenden und blockierte Nachrichten identifizieren.</p>',
-        category: 'Runbook',
-        folder: 'E-Mail',
-        writer: { name: 'Anna Weber', email: 'a@example.test' },
-        created_at: '2026-03-02 09:00:00',
-        updated_at: '2026-08-30 08:05:00',
+        name: 'Runbook',
+        folder: [
+          {
+            id: 3,
+            name: 'E-Mail',
+            article: [
+              {
+                id: 3,
+                name: 'Exchange: Warteschlange prüfen',
+                article: '<p>Get-Queue verwenden und blockierte Nachrichten identifizieren.</p>',
+                writer: { name: 'Anna Weber', email: 'a@example.test' },
+                created_at: '2026-03-02T08:00:00.000000Z',
+                updated_at: '2026-08-30T06:05:00.000000Z',
+              },
+            ],
+          },
+        ],
       },
     ],
   }],
+  // Like the real one: PHP adds 'average note' to the row list, so it arrives as an object.
   [/Report4/, {
     result: 'success',
-    report: Array.from({ length: 9 }, (_, i) => ({
-      Techniker: ['Anna Weber', 'Tim Kern', 'Jonas Müller'][i % 3],
-      'Ticket-ID': 4700 + i,
-      Kunde: COMPANIES[i % COMPANIES.length].name,
-      Note: (i % 5) + 1,
-    })),
+    report: {
+      ...Array.from({ length: 9 }, (_, i) => ({
+        Techniker: ['Anna Weber', 'Tim Kern', 'Jonas Müller'][i % 3],
+        'Ticket-ID': 4700 + i,
+        Kunde: COMPANIES[i % COMPANIES.length].name,
+        Note: (i % 5) + 1,
+      })),
+      'average note': 2.8,
+    },
   }],
   [/Report5/, {
     result: 'success',

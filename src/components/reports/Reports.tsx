@@ -17,13 +17,21 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '@/components/PageHeader';
 import { apiClient } from '@/lib/api';
 import { TONE_BADGE, type Tone } from '@/lib/ticketStatus';
+import {
+  endOfDayParam,
+  localDateString,
+  reportAverage,
+  reportErrorMessage,
+  reportRows,
+} from '@/lib/reports';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- report rows are
    untyped, German-keyed arrays straight from Report4/Report5. */
 
 interface ReportData {
-  report: any[];
-  result: string;
+  /** A list, or for Report4 an object with an 'average note' key: see lib/reports. */
+  report?: unknown;
+  result?: string;
 }
 
 interface TopUser {
@@ -62,8 +70,8 @@ export function Reports() {
     const now = new Date();
     const first = new Date(now.getFullYear(), now.getMonth(), 1);
     const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    setStartDate(first.toISOString().slice(0, 10));
-    setEndDate(last.toISOString().slice(0, 10));
+    setStartDate(localDateString(first));
+    setEndDate(localDateString(last));
   }, []);
 
   const run = useCallback(
@@ -74,7 +82,7 @@ export function Reports() {
         await fn();
       } catch (err) {
         console.error(`Report ${key} failed:`, err);
-        setError('Der Bericht konnte nicht geladen werden. Verbindung prüfen und erneut versuchen.');
+        setError(reportErrorMessage(err));
       } finally {
         setBusy(null);
       }
@@ -84,13 +92,13 @@ export function Reports() {
 
   const loadReviews = () =>
     run('reviews', async () => {
-      const response = await apiClient.getReport4(startDate, endDate);
+      const response = await apiClient.getReport4(startDate, endOfDayParam(endDate));
       setReviews(response as unknown as ReportData);
     });
 
   const loadStats = () =>
     run('stats', async () => {
-      const response = await apiClient.getReport5(startDate, endDate);
+      const response = await apiClient.getReport5(startDate, endOfDayParam(endDate));
       setStats(response as unknown as ReportData);
     });
 
@@ -103,13 +111,11 @@ export function Reports() {
   // Report4 mixes an "average note" summary entry into the same array as the
   // rows, so real rows are the objects carrying a technician name.
   const reviewRows = useMemo(
-    () => (reviews?.report ?? []).filter((r) => typeof r === 'object' && r?.Techniker),
+    () => reportRows(reviews?.report).filter((r) => r.Techniker),
     [reviews],
   );
-  const averageNote = useMemo(
-    () => (reviews?.report as any)?.['average note'] ?? null,
-    [reviews],
-  );
+  const averageNote = useMemo(() => reportAverage(reviews?.report), [reviews]);
+  const statRows = useMemo(() => reportRows(stats?.report), [stats]);
 
   const dateRangeInvalid = Boolean(startDate && endDate && startDate > endDate);
 
@@ -216,10 +222,10 @@ export function Reports() {
         <TabsContent value="stats" className="m-0">
           <ReportShell
             title="Technikerstatistik"
-            count={stats?.report?.length ?? 0}
+            count={statRows.length}
             loading={busy === 'stats'}
             loaded={stats !== null}
-            onExport={() => exportCsv(stats?.report ?? [], 'technikerstatistik')}
+            onExport={() => exportCsv(statRows, 'technikerstatistik')}
           >
             <table className="w-full border-collapse text-xs">
               <THead
@@ -228,7 +234,7 @@ export function Reports() {
                 narrow={[1, 2, 3, 4, 5, 6]}
               />
               <tbody>
-                {(stats?.report ?? []).map((row, i) => (
+                {statRows.map((row, i) => (
                   <tr key={i} className="border-b last:border-0 hover:bg-accent/40">
                     <td className="py-1.5 pl-3 pr-3 font-medium">{row.Techniker || '—'}</td>
                     <Num>{row['All tickets']}</Num>
